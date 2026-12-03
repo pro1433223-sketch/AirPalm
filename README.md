@@ -6,9 +6,8 @@
 
 ## 下载与构建
 
-- [下载源码 ZIP](https://github.com/pro1433223-sketch/AirPalm/archive/refs/heads/main.zip)。当前只发布源码，不提供通过验证的 macOS 应用包。
-- 从源码构建：在有 Xcode / macOS SDK 的 Mac 上运行 `zsh ./build.sh`。默认输出到项目上一级的 `outputs/AirPalm.app`，也可用 `AIRPALM_OUTPUT` 指定路径。
-- **已知发布阻塞：**1.2.2 可以编译，基础离线自检通过，但回放测试发现低力度设置下移动盒子可能触发一次误双敲，构建脚本会在打包前停止。不建议跳过测试。
+- [下载 AirPalm 1.2.3](https://github.com/pro1433223-sketch/AirPalm/releases/tag/v1.2.3)：在 Assets 里下载 macOS arm64 ZIP，解压后将 AirPalm.app 拖入「应用程序」。这是 Apple 芯片的实验版，使用临时签名，未经过 Apple 公证。
+- [下载源码 ZIP](https://github.com/pro1433223-sketch/AirPalm/archive/refs/heads/main.zip)。在有 Xcode / macOS SDK 的 Mac 上运行 `zsh ./build.sh` 可从源码构建，默认输出到项目上一级的 `outputs/AirPalm.app`，也可用 `AIRPALM_OUTPUT` 指定路径。
 - 应用最低系统版本声明为 macOS 14；AirPods 5 真机记录来自 macOS 15.8.3 的 Mac mini。最低声明不等于所有组合均已实测。
 
 ## 第一次怎么用
@@ -24,7 +23,7 @@
 | --- | --- |
 | AirPods 5 合盖移动 | 选定已配对耳机，确认开盖时有新鲜的传感器样本，再切入合盖会话。无线充电盒版在本机完成过合盖校准，并持续收到运动数据超过 60 秒。 |
 | 方向与光标 | 加速度与陀螺仪计算姿态。校准保存握姿和屏幕边缘映射，平滑更新指针；传感器断流时暂停，避免指针继续漂移。 |
-| 点击与滚动 | 双敲结合方向、力度和时间窗，每组只发出一次左键动作；默认阈值 0.08 g，可在 0.01–0.30 g 调整。滚动用扭转手势切换。双敲有离线回放测试，仍有误触用例待解决；不把它写成 AirPods 5 真机全量通过。 |
+| 点击与滚动 | 双敲结合方向、力度和时间窗，每组只发出一次左键动作；默认阈值 0.08 g，可在 0.01–0.30 g 调整。滚动用扭转手势切换。1.2.3 通过轻敲与防误触回放；此结果不等同于已通过 AirPods 5 真机双敲验收。 |
 | 使用和恢复 | Mac 麦克风正在使用时阻止开始；连接过程可能短暂重连耳机并改变音频路由，退出会尝试恢复。合盖会话寿命随型号和固件而变，不保证长期保持。 |
 | 其他 AirPods 5 | USB-C 充电盒版已列入实验识别范围，尚无同等级真机验证。 |
 

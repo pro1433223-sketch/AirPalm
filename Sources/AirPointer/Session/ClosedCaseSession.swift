@@ -1110,7 +1110,10 @@ final class ClosedCaseSession: NSObject {
             }
         }
         tapHold=clickPoint
-        if let tapTest{tapTest(.click)}else{postClick(clickPoint,right:right)}
+        if let tapTest{tapTest(.click)}else if !postClick(clickPoint,right:right){
+            logTap("recognized gesture, mouse event could not be posted")
+            return
+        }
         if clickSound{TapClickSound.shared.play()}
         logTap(String(format:"%@click at %.2f, jolt %.3f g%@%@",right ? (back ? "right (back tap) ":"right (control) "):"double tap ",since,jolt,repeated ? ", repeat":"",note))
     }
@@ -1175,21 +1178,22 @@ final class ClosedCaseSession: NSObject {
               let event=CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:screenPoint(point ?? smooth,bounds:bounds),mouseButton:.left) else{pause();return}
         event.post(tap:.cghidEventTap)
     }
-    private func postClick(_ point:CGPoint,right:Bool=false){
-        guard let bounds=pointerBounds() else{pause();return}
+    private func postClick(_ point:CGPoint,right:Bool=false)->Bool{
+        guard let bounds=pointerBounds() else{pause();return false}
         let position=screenPoint(point,bounds:bounds),now=ProcessInfo.processInfo.systemUptime
         if right{
             // Right-click, from a back tap or Control + tap.
             guard let down=CGEvent(mouseEventSource:nil,mouseType:.rightMouseDown,mouseCursorPosition:position,mouseButton:.right),
-                  let up=CGEvent(mouseEventSource:nil,mouseType:.rightMouseUp,mouseCursorPosition:position,mouseButton:.right) else{return}
+                  let up=CGEvent(mouseEventSource:nil,mouseType:.rightMouseUp,mouseCursorPosition:position,mouseButton:.right) else{return false}
             down.flags=[];up.flags=[]
-            down.post(tap:.cghidEventTap);up.post(tap:.cghidEventTap);lastClick=nil;return
+            down.post(tap:.cghidEventTap);up.post(tap:.cghidEventTap);lastClick=nil;return true
         }
         let count=lastClick.map{now-$0.uptime<NSEvent.doubleClickInterval && hypot($0.position.x-position.x,$0.position.y-position.y)<8 ? $0.count+1:1} ?? 1
         guard let down=CGEvent(mouseEventSource:nil,mouseType:.leftMouseDown,mouseCursorPosition:position,mouseButton:.left),
-              let up=CGEvent(mouseEventSource:nil,mouseType:.leftMouseUp,mouseCursorPosition:position,mouseButton:.left) else{return}
+              let up=CGEvent(mouseEventSource:nil,mouseType:.leftMouseUp,mouseCursorPosition:position,mouseButton:.left) else{return false}
         down.setIntegerValueField(.mouseEventClickState,value:count);up.setIntegerValueField(.mouseEventClickState,value:count)
         down.post(tap:.cghidEventTap);up.post(tap:.cghidEventTap);lastClick=(now,position,count)
+        return true
     }
     func stop(){
         silentOutput?.stop();silentOutput=nil;TapClickSound.shared.stop()

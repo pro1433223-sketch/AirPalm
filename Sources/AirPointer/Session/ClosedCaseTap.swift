@@ -79,8 +79,9 @@ struct ClosedCaseTapDetector {
     }
     // At the lowest settings, a sharp sample can be part of ordinary hand motion.
     // Compare it with the preceding 150 ms, leaving the final 20 ms for the tap's onset.
-    fileprivate static func standsOutFromNoise(_ spikeSize:Double,at time:Double,recent:[Sample],after:Double = -.infinity,contrast:Double=2.5)->Bool{
-        guard spikeSize<veryLightJolt else{return true}
+    fileprivate static func standsOutFromNoise(_ spikeSize:Double,at time:Double,recent:[Sample],after:Double = -.infinity,
+                                               contrast:Double=2.5,below:Double=veryLightJolt)->Bool{
+        guard spikeSize<below else{return true}
         let before=recent.filter{$0.t>=after && time-$0.t>0.02 && time-$0.t<=0.17}
         guard before.count>=3 else{return false}
         let mean=before.reduce(SIMD3<Double>.zero){$0+$1.a}/Double(before.count)
@@ -186,7 +187,8 @@ struct ClosedCaseTapDetector {
             return events
         }
         guard Self.standsOutFromNoise(size,at:fastPair ? lastTap:s.t,recent:recent,
-                                     after:fastPair ? -.infinity:settledAfter,contrast:distinctSecond || loosePair ? 2:2.5) else{
+                                     after:fastPair ? -.infinity:settledAfter,contrast:distinctSecond || loosePair ? 2:2.5,
+                                     below:loosePair ? Self.frontTapDefault:Self.veryLightJolt) else{
             ignore(s.t,along,String(format:"within recent motion noise, %.3f g",along))
             return events
         }
@@ -195,7 +197,7 @@ struct ClosedCaseTapDetector {
         let firm=along>=Self.firmJolt && along>=size*Self.firmAlignment
         let base=still(before:s.t-Self.leadIn),first=base != nil && lead ?? 0<=(firm ? Self.leadRotation:Self.calmLead)
         let shortLead=rotations(from:s.t-0.085,to:s.t-Self.impactFrom)
-        let trainedFirst=trainedPair && shortLead.count>=2 && shortLead.allSatisfy{$0<=Self.calmRepeat}
+        let trainedFirst=loosePair && learnedLightTap && shortLead.count>=2 && shortLead.allSatisfy{$0<=Self.calmRepeat}
         let pairLead=rotations(from:max(settledAfter,s.t-Self.leadIn),to:s.t-(fastPair ? 0.012:Self.impactFrom))
         let quietSecond=distinctSecond && pairLead.count>=(fastPair ? 1:2) &&
             pairLead.allSatisfy{$0<=(fastPair ? Self.calmRepeat:Self.calmLead)}
