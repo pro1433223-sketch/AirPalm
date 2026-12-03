@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Build output (recreated by ./build.sh)
+AirPointer.app/
+
+# Generated renders
+work/
+__pycache__/
+*.pyc
+
+# Claude Code local state
+.claude/
+
+# Never publish local state or non-redistributable artwork
+*.app/
+*.dmg
+*.zip
+*.log
+*.xcuserstate
+.env
+*.usdz
+Assets/Readme/
+Assets/CaseLid/
+Assets/CaseFront.png
+Assets/AirPodsCase/
