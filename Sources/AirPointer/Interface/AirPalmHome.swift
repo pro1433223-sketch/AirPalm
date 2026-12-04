@@ -26,13 +26,11 @@ struct PointerSettingsState:Equatable {
     var clickSound=true
     // The way this person's taps push the sensor, when setup learned one other than the usual.
     var tapDirection:[Double]?=nil
-    var tapCadence:Double?=nil
 
     // Slider legacy: 10…60 stored as pointerSensitivity; speed is that value / 25.
     private static let sensitivityKey="pointerSensitivity"
     private static let clickSoundKey="tapClickSound"
     private static let tapDirectionKey="tapDirection"
-    private static let tapCadenceKey="tapCadence"
     private static let screenKey="pointerScreen"
     private static let screenIDKey="pointerScreenID"
 
@@ -48,8 +46,6 @@ struct PointerSettingsState:Equatable {
         }
         value.clickSound=UserDefaults.standard.object(forKey:clickSoundKey) as? Bool ?? true
         value.tapDirection=(UserDefaults.standard.array(forKey:tapDirectionKey) as? [Double]).flatMap{$0.count==3 ? $0:nil}
-        if value.tapDirection != nil,let cadence=UserDefaults.standard.object(forKey:tapCadenceKey) as? Double,
-           ClosedCaseTapTiming.trainingInterval.contains(cadence){value.tapCadence=cadence}
         if let saved=UserDefaults.standard.object(forKey:screenKey) as? Int{value.screen=max(0,saved)}
         value.screenID=UserDefaults.standard.string(forKey:screenIDKey)
         return value
@@ -61,7 +57,6 @@ struct PointerSettingsState:Equatable {
         UserDefaults.standard.set(min(60,max(10,speed*25)),forKey:Self.sensitivityKey)
         UserDefaults.standard.set(clickSound,forKey:Self.clickSoundKey)
         if let tapDirection{UserDefaults.standard.set(tapDirection,forKey:Self.tapDirectionKey)}else{UserDefaults.standard.removeObject(forKey:Self.tapDirectionKey)}
-        if let tapCadence{UserDefaults.standard.set(tapCadence,forKey:Self.tapCadenceKey)}else{UserDefaults.standard.removeObject(forKey:Self.tapCadenceKey)}
         UserDefaults.standard.set(screen,forKey:Self.screenKey)
         if let screenID{UserDefaults.standard.set(screenID,forKey:Self.screenIDKey)}else{UserDefaults.standard.removeObject(forKey:Self.screenIDKey)}
     }
@@ -69,7 +64,7 @@ struct PointerSettingsState:Equatable {
 
 func runPointerSettingsChecks()throws {
     let defaults=UserDefaults.standard
-    let keys=["pointerSensitivity","tapClickSound","pointerScreen","pointerScreenID","tapDirection","tapCadence"]
+    let keys=["pointerSensitivity","tapClickSound","pointerScreen","pointerScreenID","tapDirection",PointerExtras.frontTapFirmnessKey]
     let prior=Dictionary(uniqueKeysWithValues:keys.map{($0,defaults.object(forKey:$0))})
     defer{for key in keys{if let value=prior[key]{defaults.set(value,forKey:key)}else{defaults.removeObject(forKey:key)}}}
     defaults.removeObject(forKey:"pointerSensitivity")
@@ -77,16 +72,19 @@ func runPointerSettingsChecks()throws {
     defaults.removeObject(forKey:"pointerScreen")
     defaults.removeObject(forKey:"pointerScreenID")
     defaults.removeObject(forKey:"tapDirection")
-    defaults.removeObject(forKey:"tapCadence")
+    defaults.removeObject(forKey:PointerExtras.frontTapFirmnessKey)
     let fresh=PointerSettingsState.loadPersisted()
-    guard fresh.speed==1,fresh.clickSound,fresh.screen==0,fresh.screenID==nil,fresh.tapDirection==nil,fresh.tapCadence==nil else{
+    guard fresh.speed==1,fresh.clickSound,fresh.screen==0,fresh.screenID==nil,fresh.tapDirection==nil else{
         throw LessonError.message("Default pointer settings should be speed 1, click sound on, screen 0.")
     }
-    var sample=PointerSettingsState(screen:1,screenID:"side",speed:1.4,clickSound:false,tapDirection:[0.6,0,-0.8],tapCadence:0.31)
+    guard PointerExtras.frontTapFirmness==0.005 else{throw LessonError.message("Single tap must start at 0.005 g.")}
+    defaults.set(0.007,forKey:PointerExtras.frontTapFirmnessKey)
+    guard PointerExtras.frontTapFirmness==0.007 else{throw LessonError.message("The single-tap slider must retain three decimal places.")}
+    var sample=PointerSettingsState(screen:1,screenID:"side",speed:1.4,clickSound:false,tapDirection:[0.6,0,-0.8])
     sample.clampSpeed();sample.persist()
     let loaded=PointerSettingsState.loadPersisted()
     guard abs(loaded.speed-1.4)<1e-9,!loaded.clickSound,loaded.screen==1,loaded.screenID=="side",
-          loaded.tapDirection==[0.6,0,-0.8],loaded.tapCadence==0.31 else{
+          loaded.tapDirection==[0.6,0,-0.8] else{
         throw LessonError.message("Pointer settings did not round-trip through UserDefaults.")
     }
     // The chosen display wherever it now sits; with it unplugged, a display that exists; with no choice, the same place.
@@ -124,7 +122,7 @@ private func hmHero(_ phase:HomeControlPhase)->(String,String) {
     case .connecting:return ("正在查找 AirPods…","请暂时保持盒盖打开。")
     case .needsAccessibility:return ("允许控制光标","点击「允许」打开「辅助功能」，将 AirPalm 拖入列表并启用，即可控制光标和点击。")
     case .ready:return ("可以控制光标","把盖好的盒子竖起来，对准屏幕。")
-    case .running:return ("正在控制光标","用盒子瞄准目标，轻敲盒正面两下，左键单击一次。")
+    case .running:return ("正在控制光标","用盒子瞄准目标，轻敲盒正面一下即可左键单击。")
     case .paused(let reason):return ("已暂停",reason=="已暂停" || reason.isEmpty ? "准备好后可继续。":reason)
     case .closedCase(.openLid):return ("打开盒盖","两只耳机都留在盒内。如果开盖后仍在等待，点「已开盖」。")
     case .closedCase(.closeLid):return ("合上盒盖","两只耳机都留在盒内。合盖后会自动继续，也可按回车键确认。")
@@ -614,8 +612,8 @@ private final class SettingsPage:NSObject {
         column.addFull(sliderRow(frontFirmness,"正面敲击力度","轻敲即可","需要较重敲击",frontFirmnessValue))
         clickSound.setAccessibilityLabel("点击提示音");clickSound.onChange={[weak self] _ in self?.changed(nil)}
         column.addFull(hmSettingRow("点击提示音","识别成功并点击时，由 Mac 播放提示音。",clickSound))
-        let teachTap=RemoteButton("训练双敲…",style:.secondary,height:32,target:self,action:#selector(teachTap))
-        column.addFull(hmSettingRow("正面双敲","正面连续轻敲两下会左键单击一次。练习时，每两下算一组。",teachTap))
+        let teachTap=RemoteButton("训练单敲…",style:.secondary,height:32,target:self,action:#selector(teachTap))
+        column.addFull(hmSettingRow("正面单敲","轻敲一下即可左键单击。训练会记住你平时的敲击方向。",teachTap))
         column.addHeader("校准")
         let recalibrate=RemoteButton("重新校准…",style:.secondary,height:32,target:self,action:#selector(recalibrate))
         column.addFull(hmSettingRow("屏幕校准","依次对准三个校准点，让 AirPalm 识别屏幕范围。",recalibrate))
@@ -650,7 +648,7 @@ private final class SettingsPage:NSObject {
         backTap.setOn(PointerExtras.backTapRightClick,animated:false);twistScroll.setOn(PointerExtras.twistScroll,animated:false)
         scrollDirection.selectItem(at:PointerExtras.scrollReverse ? 1:0)
         scrollSpeed.doubleValue=PointerExtras.scrollSpeed;rkSetText(scrollSpeedValue,String(format:"%.1f×",PointerExtras.scrollSpeed))
-        frontFirmness.doubleValue=PointerExtras.frontTapFirmness;rkSetText(frontFirmnessValue,String(format:"%.2f g",PointerExtras.frontTapFirmness))
+        frontFirmness.doubleValue=PointerExtras.frontTapFirmness;rkSetText(frontFirmnessValue,String(format:"%.3f g",PointerExtras.frontTapFirmness))
         backFirmness.doubleValue=PointerExtras.backTapFirmness;rkSetText(backFirmnessValue,String(format:"%.2f g",PointerExtras.backTapFirmness));backFirmness.isEnabled=backTap.isOn
         scrollSpeed.isEnabled=twistScroll.isOn;scrollDirection.isEnabled=twistScroll.isOn
     }
@@ -661,7 +659,7 @@ private final class SettingsPage:NSObject {
         d.set(glide.doubleValue<0.002 ? 0:(glide.doubleValue*1000).rounded()/1000,forKey:"glideTime")
         d.set(backTap.isOn,forKey:"backTapRightClick");d.set(twistScroll.isOn,forKey:"twistScroll");d.set(scrollDirection.indexOfSelectedItem==1,forKey:"scrollReverse")
         d.set((scrollSpeed.doubleValue*10).rounded()/10,forKey:"scrollSpeed")
-        d.set((frontFirmness.doubleValue*100).rounded()/100,forKey:"frontTapFirmness")
+        d.set((frontFirmness.doubleValue*1000).rounded()/1000,forKey:PointerExtras.frontTapFirmnessKey)
         d.set((backFirmness.doubleValue*100).rounded()/100,forKey:"backTapFirmness")
         applyExtras()
     }

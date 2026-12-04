@@ -40,8 +40,9 @@ enum PointerExtras{
     static var twistScroll:Bool{flag("twistScroll")}
     static var scrollReverse:Bool{flag("scrollReverse")}
     static var scrollSpeed:Double{ClosedCasePointerFilter.tuning("scrollSpeed",1,0.2...4)}
+    static let frontTapFirmnessKey="frontSingleTapFirmness"
     static var frontTapFirmness:Double{
-        ClosedCasePointerFilter.tuning("frontTapFirmness",ClosedCaseTapDetector.frontTapDefault,ClosedCaseTapDetector.frontTapRange)
+        ClosedCasePointerFilter.tuning(frontTapFirmnessKey,ClosedCaseTapDetector.frontTapDefault,ClosedCaseTapDetector.frontTapRange)
     }
     // The weakest push that counts as a back tap. Shifting your grip is usually softer.
     static var backTapFirmness:Double{ClosedCasePointerFilter.tuning("backTapFirmness",0.25,0.15...0.8)}
@@ -532,14 +533,12 @@ final class ClosedCaseSession: NSObject {
     var onPoint:((CGPoint)->Void)?
     // While set, the tap test counts taps instead of them clicking.
     enum TapOutcome{case click,rejected(String)}
-    var tapTest:((TapOutcome)->Void)?{didSet{frontTapPair.reset()}}
+    var tapTest:((TapOutcome)->Void)?
     // While learning, taps teach the direction instead of clicking.
     private var tapLearner:ClosedCaseTapLearner?,onTapLearning:((ClosedCaseTapLearner.Event)->Void)?
     func learnTaps(_ handler:@escaping(ClosedCaseTapLearner.Event)->Void){
-        var learner=ClosedCaseTapLearner()
-        learner.trainsDoubleTaps=true
-        tapLearner=learner;onTapLearning=handler;frontTapPair.reset()
-        step(String(format:"double-tap training started at %.2f g",PointerExtras.frontTapFirmness))
+        tapLearner=ClosedCaseTapLearner();onTapLearning=handler
+        step(String(format:"tap training started at %.3f g",PointerExtras.frontTapFirmness))
     }
     func stopLearningTaps(){
         if tapLearner != nil{step("tap training stopped")}
@@ -549,13 +548,6 @@ final class ClosedCaseSession: NSObject {
         tapDetector.direction=tapDirection.flatMap{$0.count==3 ? SIMD3($0[0],$0[1],$0[2]):nil} ?? ClosedCaseTapDetector.tapDirection
         tapDetector.hasLearnedDirection=tapDirection?.count==3
         backTapDetector.direction = -tapDetector.direction
-    }}
-    var tapCadence:Double?{didSet{
-        guard oldValue != tapCadence else{return}
-        let interval=ClosedCaseTapTiming.interval(around:tapCadence)
-        frontTapPair.reset();frontTapPair.interval=interval
-        tapDetector.pairInterval=interval
-        tapDetector.hasLearnedCadence=tapCadence != nil
     }}
     var onEnded:((String?)->Void)?
     var opensLidFirst=false
@@ -605,10 +597,7 @@ final class ClosedCaseSession: NSObject {
     private var smooth=CGPoint(x:0.5,y:0.5), feedError:String?
     private var pointerFilter=ClosedCasePointerFilter()
     private var readStats=(count:0,total:0.0,longest:0.0,since:0.0)
-    private var tapDetector:ClosedCaseTapDetector={
-        var detector=ClosedCaseTapDetector();detector.pairInterval=ClosedCaseTapTiming.pairInterval;return detector
-    }()
-    private var frontTapPair=ClosedCaseDoubleTap<(point:CGPoint,impulse:SIMD3<Double>)>()
+    private var tapDetector=ClosedCaseTapDetector()
     private var recentPoints:[(t:Double,point:CGPoint)]=[],tapHold:CGPoint?
     // A tap on the back pushes the sensor the opposite way; it right-clicks. Taps from the other side
     // within echoGap of an accepted tap are the case rocking back, not a new tap.
@@ -618,7 +607,6 @@ final class ClosedCaseSession: NSObject {
     private var lastAcceptedTap:(impact:Double,back:Bool)?
     private var pendingBack:(since:Double,impact:Double,jolt:Double,repeated:Bool,host:Double)?
     private static let echoGap=0.35,backWindow=0.06
-    private static let tapPairMovementLimit=0.035
     private var scrolling=false,scrollHold:CGPoint?,scrollRate=0.0,scrollCarry=0.0,lastScrollTick=0.0
     private var scrollTrigger:(time:Double,positive:Bool)?
     private var lastClick:(uptime:Double,position:CGPoint,count:Int64)?
@@ -700,7 +688,7 @@ final class ClosedCaseSession: NSObject {
     func recalibrate(){pause();hasPointed=false;calibrated=false;motion?.resetGrip();changed()}
     func pause(_ reason:String="已暂停"){
         pauseReason=reason;enabled=false;resumeAfterDrop=false
-        frontTapPair.reset();pendingBack=nil;tapHold=nil;scrollTrigger=nil
+        pendingBack=nil;tapHold=nil;scrollTrigger=nil
         changed()
     }
     func disconnect(then done:(()->Void)?=nil){
@@ -943,12 +931,9 @@ final class ClosedCaseSession: NSObject {
             }
             guard !rows.isEmpty else{return}
             defer{noteRead(from:readAt)}
-            if readAt-lastHost>=0.25{frontTapPair.reset();scrollTrigger=nil}
+            if readAt-lastHost>=0.25{scrollTrigger=nil}
             let frontTapFirmness=PointerExtras.frontTapFirmness
-            let controlClick=enabled && calibrated && tapTest==nil && CGEventSource.flagsState(.combinedSessionState).contains(.maskControl)
-            if controlClick{frontTapPair.reset()}
             tapDetector.joltThreshold=frontTapFirmness
-            tapDetector.pairInterval=controlClick ? nil:frontTapPair.interval
             tapLearner?.joltThreshold=frontTapFirmness
             let tapEvents=tapLearner==nil && enabled && calibrated ? tapDetector.feed(rows):tapDetector.reset()
             for event in tapLearner?.feed(rows) ?? []{
@@ -970,7 +955,7 @@ final class ClosedCaseSession: NSObject {
             for event in backEvents{
                 switch event{
                 case .release:if lastAcceptedTap?.back == true{tapHold=nil}
-                case .tap(let since,let impact,let jolt,let repeated,_):
+                case .tap(let since,let impact,let jolt,let repeated):
                     if let last=lastAcceptedTap,!last.back,abs(impact-last.impact)<Self.echoGap{
                         logTap(String(format:"ignored back push at %.2f (%.2f g), rebound of the front tap",since,jolt));continue
                     }
@@ -980,7 +965,7 @@ final class ClosedCaseSession: NSObject {
             for event in tapEvents{
                 switch event{
                 case .release:if lastAcceptedTap?.back != true{tapHold=nil}
-                case .tap(let since,let impact,let jolt,let repeated,let impulse):
+                case .tap(let since,let impact,let jolt,let repeated):
                     if let p=pendingBack,abs(p.impact-impact)<Self.echoGap{
                         pendingBack=nil
                         // A back tap held against the palm bounces forward almost as hard, so the earlier back push wins
@@ -994,7 +979,7 @@ final class ClosedCaseSession: NSObject {
                     if let last=lastAcceptedTap,last.back,abs(impact-last.impact)<Self.echoGap{
                         logTap(String(format:"ignored front push at %.2f (%.2f g), rebound of the back tap",since,jolt));continue
                     }
-                    acceptTap(since:since,impact:impact,jolt:jolt,repeated:repeated,back:false,impulse:impulse,controlClick:controlClick,
+                    acceptTap(since:since,impact:impact,jolt:jolt,repeated:repeated,back:false,
                               note:String(format:", %.1f ms reading",1e3*(ProcessInfo.processInfo.systemUptime-readAt)))
                 }
             }
@@ -1034,22 +1019,12 @@ final class ClosedCaseSession: NSObject {
                     if stamp-settle.stamp>=400000{self.settle=nil;centerHere(q)}
                 }else{settle=(stamp,q)}
             }
-            if frontTapPair.expire(at:stamp*1e-6){
-                logTap("second tap missing")
-                tapTest?(.rejected("second tap missing"))
-            }
             guard calibrated,let point=result["point"] as? [Double],point.count==2,point.allSatisfy(\.isFinite) else{return}
             let aim=pointerAim(point,speed:speed)
             updateScroll(result["roll"] as? Double,at:host)
             if let tapHold{smooth=tapHold}else if let scrollHold{smooth=scrollHold}else{
                 smooth=pointerFilter.feed(aim,at:stamp*1e-6)
                 recentPoints.append((stamp*1e-6,smooth));while let first=recentPoints.first,stamp*1e-6-first.t>0.5{recentPoints.removeFirst()}
-            }
-            if let first=frontTapPair.first,stamp*1e-6-first.time>ClosedCaseTapTiming.settleAfterFirst,
-               hypot(smooth.x-first.value.point.x,smooth.y-first.value.point.y)>Self.tapPairMovementLimit{
-                frontTapPair.reset()
-                logTap("double tap canceled by pointer movement")
-                tapTest?(.rejected("double tap canceled by pointer movement"))
             }
             setAim(smooth);onPoint?(smooth)
             // The cursor is now moved by glideCursor() on every tick, not once per Bluetooth batch.
@@ -1090,32 +1065,19 @@ final class ClosedCaseSession: NSObject {
         return CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
     }
     private func logTap(_ text:String){try? log?.write(contentsOf:Data("tap: \(text)\n".utf8))}
-    private func acceptTap(since:Double,impact:Double,jolt:Double,repeated:Bool,back:Bool,
-                           impulse:SIMD3<Double> = .zero,controlClick:Bool=false,note:String){
+    private func acceptTap(since:Double,impact:Double,jolt:Double,repeated:Bool,back:Bool,note:String){
         guard enabled,!scrolling else{return}
-        // Remember even the first front tap so its bounce cannot become a right-click.
+        // Remember which side was tapped so the rebound cannot click.
         lastAcceptedTap=(impact,back)
-        let at=recentPoints.last{$0.t<since}?.point ?? smooth
-        let right=back || controlClick
-        let clickPoint:CGPoint
-        if right{frontTapPair.reset();clickPoint=at}
-        else{
-            let fast=impact-(frontTapPair.first?.time ?? impact)<ClosedCaseTapTiming.fastPairBoundary
-            switch frontTapPair.add((at,impulse),at:impact,compatible:{
-                ClosedCaseTapTiming.matchesFirst($1.impulse,first:$0.impulse,fast:fast)
-            }){
-            case .waiting:logTap(String(format:"first front tap at %.2f, jolt %.3f g",impact,jolt));return
-            case .ignored:return
-            case .confirmed(let first):clickPoint=first.point
-            }
-        }
+        let clickPoint=recentPoints.last{$0.t<since}?.point ?? smooth
+        let right=back || (tapTest==nil && CGEventSource.flagsState(.combinedSessionState).contains(.maskControl))
         tapHold=clickPoint
         if let tapTest{tapTest(.click)}else if !postClick(clickPoint,right:right){
             logTap("recognized gesture, mouse event could not be posted")
             return
         }
         if clickSound{TapClickSound.shared.play()}
-        logTap(String(format:"%@click at %.2f, jolt %.3f g%@%@",right ? (back ? "right (back tap) ":"right (control) "):"double tap ",since,jolt,repeated ? ", repeat":"",note))
+        logTap(String(format:"%@ click at %.2f, jolt %.3f g%@%@",right ? (back ? "right (back tap)":"right (control)"):"left (front tap)",since,jolt,repeated ? ", repeat":"",note))
     }
     // A back tap with no front push inside backWindow is a real back tap, if it's firm enough.
     private func decidePendingBack(_ now:Double){
@@ -1132,7 +1094,7 @@ final class ClosedCaseSession: NSObject {
         guard PointerExtras.twistScroll,enabled,tapHold==nil,let roll,roll.isFinite else{endScroll();return}
         let start=PointerExtras.twistStart,stop=start-5,size=abs(roll)
         if !scrolling{
-            guard size>=start,frontTapPair.first==nil else{scrollTrigger=nil;return}
+            guard size>=start else{scrollTrigger=nil;return}
             let positive=roll>0
             guard let trigger=scrollTrigger,trigger.positive==positive else{scrollTrigger=(now,positive);return}
             guard now-trigger.time>=0.12 else{return}

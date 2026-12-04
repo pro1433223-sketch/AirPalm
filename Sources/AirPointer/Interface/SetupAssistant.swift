@@ -8,13 +8,11 @@ enum SetupLink:Equatable {case idle,openLid,connecting,closeLid,turnUpright,hold
 
 // How far setup is through learning this person's tap.
 struct SetupTaps:Equatable {
-    enum Feedback {case soft,unsteady,noisy,gradual,secondMissing}
+    enum Feedback {case soft,unsteady,noisy,gradual}
     var heard=0
     var mixed=false,listening=false,learned=false,failed=false
     var feedback:Feedback?
     var total=0
-    var waitingForSecond=false
-    var cadence:Double?
 }
 
 struct SetupState:Equatable {
@@ -42,7 +40,7 @@ final class SetupAssistant:NSObject,NSWindowDelegate {
         ("允许 AirPalm 控制光标","点击「允许」打开「辅助功能」，将 AirPalm 拖入列表并启用，即可控制光标和点击。"),
         ("连接你的 AirPods","两只耳机都放在盒内。先合盖，点击「连接」后再开盖。"),
         ("校准屏幕位置","用平时的握姿依次对准屏幕中央、右边缘和上边缘，在每个点停稳片刻即可自动记录。"),
-        ("训练双敲","在盒正面按平时的节奏敲两下。两下算一个点，练三组。"),
+        ("训练单敲","按平时的握姿，轻敲盒正面同一位置三次。每敲一下亮一个点，每次稍停。"),
     ]
     private static let connectEffects="会话期间，Mac 音频会切出 AirPods。请在通话结束后连接。结束会话可能消耗盒内暂存的诊断数据，并留下部分连接设置的变化。"
     private var state=SetupState()
@@ -266,30 +264,27 @@ final class SetupAssistant:NSObject,NSWindowDelegate {
             else if s.calibrated{checkText="已校准";alt=("重新校准",.calibrate)}
             else{main=("开始校准",.calibrate)}
         case 3:
-            art=tapArt;tapArt.heard=s.taps.heard;tapArt.waiting=s.taps.waitingForSecond && !s.motionStalled
-            copy.1 += String(format:"\n当前敲击力度 %.2f g",s.tapFirmness)
+            art=tapArt;tapArt.heard=s.taps.heard
+            copy.1 += String(format:"\n当前敲击力度 %.3f g",s.tapFirmness)
             if !s.connected{main=("重新连接",.reconnect);noteText=s.problem ?? "充电盒已断开。请重新连接，然后开盖。"}
             // Teaching the tap is the last step, so once it's done the primary finishes setup.
             else if s.taps.learned{
                 checkText="训练完成";main=("完成",.finish);alt=("重新敲击",.learnTap)
-                noteText=s.taps.cadence.map{String(format:"已记住你的敲击方向和约 %.2f 秒的间隔。",$0)}
-                    ?? "控制光标时，正面轻敲两下会左键单击一次。"
+                noteText="已记住你的敲击方向。控制光标时，轻敲盒正面一下即可左键单击。"
             }
             else if s.taps.failed{main=("重试",.learnTap);alt=("暂时跳过",.finish);noteText="敲击方向不一致。请拿稳盒子，每次敲同一个位置。"}
             else{
                 main=("暂时跳过",.finish)
-                chipText="已识别 \(s.taps.heard)/\(ClosedCaseTapLearner.taps) 组"
+                chipText="已识别 \(s.taps.heard)/\(ClosedCaseTapLearner.taps) 次"
                 if s.motionStalled{noteText="正在等待充电盒的运动数据，恢复后可继续敲击。"}
-                else if s.taps.waitingForSecond{noteText="收到第一下，等第二下。"}
-                else if s.taps.mixed{noteText="收到 \(s.taps.total) 组，\(s.taps.heard) 组方向一致。请敲盒正面的同一位置。"}
+                else if s.taps.mixed{noteText="收到 \(s.taps.total) 次敲击，\(s.taps.heard) 次方向一致。请敲盒正面的同一位置。"}
                 else{
                     switch s.taps.feedback{
                     case .soft:noteText="读到的震动低于当前力度。请用指尖短促地敲盒正面。"
                     case .unsteady:noteText="读到了冲击，请先拿稳盒子，再轻敲。"
                     case .noisy:noteText="冲击和前一刻的晃动接近。请停稳片刻再轻敲。"
                     case .gradual:noteText="读到了移动，请用指尖短促地敲一下。"
-                    case .secondMissing:noteText="只收到一下。请在同一位置连续轻敲两下。"
-                    case nil:noteText="可以先跳过，以后从「设置 → 训练双敲」重试。"
+                    case nil:noteText="可以先跳过，以后从「设置 → 左键单击 → 训练单敲」重试。"
                     }
                 }
             }
@@ -520,19 +515,18 @@ private final class SetupAccessArt:NSView {
     }
 }
 
-// Each dot stands for one confirmed group. The first tap highlights its outline.
+// Each dot stands for one tap that agrees with the learned direction.
 private final class SetupTapArt:NSView {
     var heard=0{didSet{if heard != oldValue{refresh()}}}
-    var waiting=false{didSet{if waiting != oldValue{refresh()}}}
     init() {
         super.init(frame:.zero)
         setAccessibilityElement(true);setAccessibilityRole(.image)
-        setAccessibilityLabel("已识别 0/\(ClosedCaseTapLearner.taps) 组双敲")
+        setAccessibilityLabel("已识别 0/\(ClosedCaseTapLearner.taps) 次敲击")
     }
     required init?(coder:NSCoder){fatalError("init(coder:) is not used")}
     private func refresh(){
         needsDisplay=true
-        setAccessibilityLabel("已识别 \(heard)/\(ClosedCaseTapLearner.taps) 组双敲"+(waiting ? "。已收到第一下。":""))
+        setAccessibilityLabel("已识别 \(heard)/\(ClosedCaseTapLearner.taps) 次敲击")
     }
     override func draw(_ dirtyRect:NSRect) {
         let size:CGFloat=36,gap:CGFloat=28,count=CGFloat(ClosedCaseTapLearner.taps)
@@ -541,9 +535,8 @@ private final class SetupTapArt:NSView {
             let disc=NSRect(x:left+CGFloat(index)*(size+gap),y:y,width:size,height:size)
             if index<heard{NSColor.white.setFill();NSBezierPath(ovalIn:disc).fill()}
             else{
-                let pending=index==heard && waiting
-                let ring=NSBezierPath(ovalIn:disc.insetBy(dx:1,dy:1));ring.lineWidth=pending ? 3:2
-                NSColor(white:1,alpha:pending ? 1:0.4).setStroke();ring.stroke()
+                let ring=NSBezierPath(ovalIn:disc.insetBy(dx:1,dy:1));ring.lineWidth=2
+                NSColor(white:1,alpha:0.4).setStroke();ring.stroke()
             }
         }
     }

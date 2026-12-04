@@ -25,17 +25,17 @@ Every image, animation and instruction must match this. Nothing else.
 | Close | Closes the lid. The status light turns green. | Same view, lid closed, green light. |
 | Turn | Turns the closed case a quarter turn **clockwise**, so it stands upright with the lid edge on the right. | The closed case rotating 90° clockwise in place. |
 | Point | Aims the upright closed case at the screen. | The upright closed case (the logo pose). |
-| Left click | Taps the **front** of the upright closed case twice at the rhythm learned in training. The default interval is 0.08 to 0.48 seconds. The second tap can use 70% of the front threshold if the two impacts agree. It clicks once at the first tap's position. | The upright closed case, with a prompt to tap twice for one left click. |
+| Left click | A sharp tap on the **front** of the upright closed case clicks once at the pre-impact pointer position. The default firmness is 0.005 g. Check direction and preceding motion to distinguish light impacts from handling. | The upright closed case, with a prompt to tap once for one left click. |
 
 Show the closed case for cursor gestures. Show the open case during connection.
 
-The first front tap waits for a second tap. Moving the pointer away, starting a scroll, or pausing clears the pending tap. Settings exposes the front tap firmness. One short sound confirms the click. A back tap or Control with a front tap invokes right-click.
+Settings exposes the front tap firmness to three decimal places. One short sound confirms the click. A back tap or Control with a front tap invokes right-click.
 
 ## 3. Surfaces
 
 | Surface | Purpose | Size |
 |---|---|---|
-| Setup assistant | Allow → Connect → Calibrate → Tap. The final step shows the configured firmness and one dot per group. The first tap highlights the next outline, and the second tap fills it. Three matching groups teach the direction and typical interval. Settings opens the same step with Train Double Tap. Finish and Skip for Now check Accessibility permission before leaving setup. | 560 × 620 window |
+| Setup assistant | Allow → Connect → Calibrate → Tap. The final step shows the configured firmness and fills one dot for each matching tap. Three taps teach the direction. Settings opens the same step with Train Single Tap. Finish and Skip for Now check Accessibility permission before leaving setup. | 560 × 620 window |
 | Calibration overlay | Full-screen dark overlay. Three dots: center, right edge, top edge. Each captures when the person holds still on it. Esc cancels. With saved edges it is one dot ("AirPointer · Recentering", no step row); if the case is held differently from last time, it carries on to the two edges. | Full screen of the controlled display |
 | Main window ("Remote") | Two pages, **Pointer** and **Settings**, and no section tabs: the toolbar is only the gear. Settings opens with a "‹ Pointer" back button; esc and ⌘1 also go back. Pages scroll; a notice bar sits above them. | 440 × 700, min 400 × 620, max width 560 |
 | Menu-bar popover | Live aim pad, Recenter, Pause, speed, then menu rows: Open AirPointer, Calibrate…, Disconnect (only while the closed case is connected), Settings…, Quit. | 320 wide |
@@ -178,11 +178,13 @@ The menu bar uses an outline of the closed case held upright to point, with a so
 
 **SF Symbols** handle everything else: `scope` Recenter, `pause.fill` Pause, `dot.viewfinder` Recalibrate. Tint them with palette colors (`paletteColors:`), never the accent color.
 
-## 9. Imagery and 3D renders
+## 9. Case illustrations
 
-- **Source:** Apple's AirPods Pro 3 AR asset, `Assets/airpods-pro.usdz`. The source URL is in `Assets/README.md` and its hash in `Assets/CaseLid/lid.json`. Apple owns the model. Keep the USDZ bytes unchanged, and only bundle renders (PNG).
+The public build draws the case in AppKit. The rendering notes below apply to optional local art supplied with appropriate rights.
+
+- **Local source:** Apple owns the AirPods Pro 3 AR model used for the original local illustration. See `Assets/LICENSE.md` for the artwork shipped in the public build.
 - **Rendering:** `Scripts/render-closed-case.py`, run with Blender in the background (never a live Blender session). Cycles, AgX "Medium High Contrast", a dark studio (near-black world, soft key and fill, thin strip lights left, right, top and front, and a rim) so the gloss reads as crisp highlight bands, transparent film, and a measured silhouette in a JSON sidecar. The earbuds are seated with the transform from `Scripts/seat-earbuds.py` so they clear the closed lid. Output goes to `work/case-renders`; copy it into `Assets/` as described in `Assets/README.md`.
-- **Bundled set (one front camera, 12° above, shared by every frame):**
+- **Optional local set (one front camera, 12° above, shared by every frame):**
   - `CaseLid/lid-00.png`…`lid-11.png`: the lid easing from open (115°) to closed. The light comes on in the last two frames.
   - `CaseFront.png`: the closed case turned a quarter clockwise, upright, lid seam on the right, light facing you.
   - The turn is drawn by rotating the closed frame 90° clockwise about the image center and crossfading into `CaseFront`. This is exact because the case turns about the viewing axis.
@@ -202,7 +204,7 @@ The menu bar uses an outline of the closed case held upright to point, with a so
 |---|---|
 | case, lid, front, upright, light | shell, rear, vertical grip, IMU |
 | Recenter / Recalibrate… | Set center / Learn your grip / Calibrate axis |
-| Aim with the case. Tap the front twice to left-click once. | mode, mic |
+| Aim with the case. Tap the front once to left-click. | mode, mic |
 | Paused — reason | Error, Failed, code numbers |
 
 - Every paused or failed state names one action the person can take.

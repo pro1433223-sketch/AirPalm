@@ -181,7 +181,7 @@ func runHomeChecks()throws {
         try require(disconnectButton()==nil,"\(phase) offered Disconnect before there was a connection")
     }
     home.updateControl(phase:.running,inputsReady:true)
-    try require(words().contains("用盒子瞄准目标，轻敲盒正面两下，左键单击一次。"),"Pointing did not explain how to double tap for one click")
+    try require(words().contains("用盒子瞄准目标，轻敲盒正面一下即可左键单击。"),"Pointing did not explain how to tap for one click")
     home.updateControl(phase:.paused("Your AirPods disconnected."),inputsReady:true)
     try require(words().contains("Your AirPods disconnected."),"A pause reason was not shown")
 
@@ -227,12 +227,9 @@ func runHomeChecks()throws {
     assistant.go(to:3)
     let skipTap=setupViews().compactMap{$0 as? RemoteButton}.first{$0.style == .primary}
     try require(listening==1 && skipTap?.title=="暂时跳过" && skipTap?.isEnabled==true && setupSays("可以先跳过"),"The tap step should keep the skip action available while listening")
-    assistant.update(SetupState(link:.connected,accessibilityTrusted:true,calibrated:true,tapFirmness:0.01,
+    assistant.update(SetupState(link:.connected,accessibilityTrusted:true,calibrated:true,tapFirmness:0.005,
         taps:SetupTaps(heard:2,mixed:true,listening:true,feedback:.soft,total:3)))
-    try require(setupSays("0.01 g") && setupSays("收到 3 组，2 组方向一致"),"Training should show the configured firmness and count pairs")
-    assistant.update(SetupState(link:.connected,accessibilityTrusted:true,calibrated:true,tapFirmness:0.01,
-        taps:SetupTaps(heard:2,listening:true,waitingForSecond:true)))
-    try require(setupSays("收到第一下，等第二下"),"The first tap should show feedback without counting a pair")
+    try require(setupSays("0.005 g") && setupSays("收到 3 次敲击，2 次方向一致"),"Training should show the configured firmness and count individual taps")
     assistant.update(SetupState(link:.idle,accessibilityTrusted:true,calibrated:true))
     try require(stoppedListening==1,"Losing the case on the tap step should stop listening")
     assistant.update(SetupState(link:.connected,accessibilityTrusted:true,calibrated:true))

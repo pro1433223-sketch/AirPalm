@@ -1,12 +1,12 @@
 # AirPalm · AirPods 合盖体感鼠标
 
-把两只已配对的 AirPods 留在充电盒里，合盖后转腕移动 Mac 光标。双敲盒子正面触发一次左键单击，扭腕切换滚动。**AirPods 5 支持仍属实验功能。**
+把两只已配对的 AirPods 留在充电盒里，合盖后转腕移动 Mac 光标。轻敲盒子正面一下即可左键单击，扭腕切换滚动。**AirPods 5 支持仍属实验功能。**
 
 > AirPalm is an experimental macOS air mouse for paired AirPods inside their closed case. The earbuds supply motion data; the charging case is not a Bluetooth mouse or audio output.
 
 ## 下载与构建
 
-- [下载 AirPalm 1.2.3](https://github.com/pro1433223-sketch/AirPalm/releases/tag/v1.2.3)：在 Assets 里下载 macOS arm64 ZIP，解压后将 AirPalm.app 拖入「应用程序」。这是 Apple 芯片的实验版，使用临时签名，未经过 Apple 公证。
+- 在发布页的 Assets 下载 macOS arm64 ZIP，解压后将 AirPalm.app 拖入「应用程序」。这是适用于 Apple 芯片 Mac 的实验版，使用临时签名，未经过 Apple 公证。[下载 AirPalm 1.2.4](https://github.com/pro1433223-sketch/AirPalm/releases/tag/v1.2.4)
 - [下载源码 ZIP](https://github.com/pro1433223-sketch/AirPalm/archive/refs/heads/main.zip)。在有 Xcode / macOS SDK 的 Mac 上运行 `zsh ./build.sh` 可从源码构建，默认输出到项目上一级的 `outputs/AirPalm.app`，也可用 `AIRPALM_OUTPUT` 指定路径。
 - 应用最低系统版本声明为 macOS 14；AirPods 5 真机记录来自 macOS 15.8.3 的 Mac mini。最低声明不等于所有组合均已实测。
 
@@ -14,8 +14,8 @@
 
 1. 在 Mac 的蓝牙设置中配对 AirPods，把两只耳机放进盒内，打开 AirPalm。按需给它蓝牙和辅助功能权限。
 2. 选择设备并点「连接」。先开盖，等应用提示再合盖。校准时按引导把盒子放稳，再按习惯的握姿对准屏幕。
-3. 在训练页以平常节奏轻敲盒子正面两下，一组记一个点。完成三组会保存敲击方向和节奏。之后可在「设置 → 左键单击 → 训练双敲」重练；也可以跳过训练先试移动。
-4. 转腕移动，双敲单击，绕指向轴扭转后滚动。默认 `fn + Control` 暂停。用「文件 → 断开连接」或 `⌘Q` 退出。
+3. 在训练页轻敲盒子正面的同一位置三次，每敲一下亮一个点。完成后会保存敲击方向。可以跳过训练，也可以从「设置 → 左键单击 → 训练单敲」重练。
+4. 转腕移动，轻敲盒正面一下即可左键单击，绕指向轴扭转后滚动。默认按 `fn + Control` 暂停。用「文件 → 断开连接」结束会话，或按 `⌘Q` 退出应用。
 
 ## 做了什么，验证到哪
 
@@ -23,7 +23,7 @@
 | --- | --- |
 | AirPods 5 合盖移动 | 选定已配对耳机，确认开盖时有新鲜的传感器样本，再切入合盖会话。无线充电盒版在本机完成过合盖校准，并持续收到运动数据超过 60 秒。 |
 | 方向与光标 | 加速度与陀螺仪计算姿态。校准保存握姿和屏幕边缘映射，平滑更新指针；传感器断流时暂停，避免指针继续漂移。 |
-| 点击与滚动 | 双敲结合方向、力度和时间窗，每组只发出一次左键动作；默认阈值 0.08 g，可在 0.01–0.30 g 调整。滚动用扭转手势切换。1.2.3 通过轻敲与防误触回放；此结果不等同于已通过 AirPods 5 真机双敲验收。 |
+| 点击与滚动 | 单敲结合方向、力度和敲击前的运动判断，默认力度为 0.005 g，可在 0.005–0.300 g 调整。1.2.4 通过轻敲与防误触回放，AirPods 5 无线充电盒版已在一台 Mac mini 上成功试用单敲。滚动用扭转手势切换。 |
 | 使用和恢复 | Mac 麦克风正在使用时阻止开始；连接过程可能短暂重连耳机并改变音频路由，退出会尝试恢复。合盖会话寿命随型号和固件而变，不保证长期保持。 |
 | 其他 AirPods 5 | USB-C 充电盒版已列入实验识别范围，尚无同等级真机验证。 |
 

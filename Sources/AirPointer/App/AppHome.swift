@@ -154,7 +154,6 @@ extension App {
     }
     private func applyPointerSettings(_ value:PointerSettingsState,to session:ClosedCaseSession){
         session.speed=value.speed;session.clickSound=value.clickSound;session.tapDirection=value.tapDirection
-        session.tapCadence=value.tapCadence
         session.screenIndex=value.screen
     }
     func applyHomePointerSettings(_ value:PointerSettingsState){
@@ -251,22 +250,18 @@ extension App {
         session.learnTaps{ [weak self,weak session] event in
             guard let self,let session,self.closedCaseSession === session else{return}
             switch event {
-            case .tap(let agreeing,let total,_):
+            case .tap(let agreeing,let total):
                 self.setupTaps.heard=agreeing;self.setupTaps.total=total
-                self.setupTaps.mixed=total>agreeing;self.setupTaps.feedback=nil;self.setupTaps.waitingForSecond=false
-            case .waitingForSecond:self.setupTaps.waitingForSecond=true;self.setupTaps.feedback=nil
-            case .secondMissing:self.setupTaps.waitingForSecond=false;self.setupTaps.feedback = .secondMissing
+                self.setupTaps.mixed=total>agreeing;self.setupTaps.feedback=nil
             case .tooSoft:self.setupTaps.feedback = .soft
             case .unsteady:self.setupTaps.feedback = .unsteady
             case .noisy:self.setupTaps.feedback = .noisy
             case .gradual:self.setupTaps.feedback = .gradual
-            case .finished(let direction,let interval):
-                self.setupTaps=SetupTaps(heard:ClosedCaseTapLearner.taps,learned:true,cadence:interval)
+            case .finished(let direction):
+                self.setupTaps=SetupTaps(heard:ClosedCaseTapLearner.taps,learned:true)
                 self.pointerSettings.tapDirection=[direction.x,direction.y,direction.z]
-                self.pointerSettings.tapCadence=interval
                 self.pointerSettings.persist()
                 session.tapDirection=self.pointerSettings.tapDirection
-                session.tapCadence=interval
             case .failed:self.setupTaps=SetupTaps(failed:true)
             }
             self.refreshSetup()

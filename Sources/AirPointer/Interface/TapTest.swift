@@ -1,6 +1,6 @@
 import AppKit
 
-// A short test for confirmed pairs, then a stretch of pointing and isolated taps to measure false clicks.
+// Test isolated taps, faster tapping, taps followed by pointing, and pointing without taps.
 struct TapTestRun {
     static let cues=10,quickTaps=8,moveCues=5
     static let getReady=2.0,getNext=3.0,cueEvery=2.0,quickFor=7.0,moveEvery=2.5,pointingFor=30.0
@@ -84,21 +84,22 @@ struct TapTestRun {
         if why.contains("not still") || why.contains("just before"){return "充电盒未保持静止"}
         if why.contains("not on the front"){return "敲击位置偏离正面"}
         if why.contains("too soft"){return "敲击过轻"}
-        if why.contains("second tap missing"){return "只收到一下"}
-        if why.contains("canceled by pointer movement"){return "两下之间移动太远"}
+        if why.contains("motion noise"){return "振动与握持晃动接近"}
+        if why.contains("at impact"){return "敲击时转动过快"}
+        if why.contains("gradual movement"){return "振动不够短促"}
         return "其他原因"
     }
     var summary:String{
         var lines=[String]()
         if !misses.isEmpty{lines.append("漏检："+misses.sorted{$0.value>$1.value}.map{"\($0.key)（\($0.value) 次）"}.joined(separator:"、")+"。")}
-        lines.append("快速双敲识别 \(quickHits)/\(Self.quickTaps) 组。双敲后转动识别 \(moveHits.count)/\(Self.moveCues) 组，多报 \(moveExtra) 次，检测到转动 \(swung.count) 次。")
+        lines.append("快速敲击识别 \(quickHits)/\(Self.quickTaps) 次。敲一下再转动识别 \(moveHits.count)/\(Self.moveCues) 次，多报 \(moveExtra) 次，检测到转动 \(swung.count) 次。")
         lines.append("其余阶段多报 \(extraClicks) 次。\(Int(Self.pointingFor)) 秒防误触测试触发 \(falseClicks) 次。")
         return lines.joined(separator:" ")
     }
     var record:[String:Any]{
         ["hits":hits.count,"cues":Self.cues,"extraClicks":extraClicks,"falseClicks":falseClicks,"pointingSeconds":Self.pointingFor,"misses":misses,
          "quickHits":quickHits,"quickTaps":Self.quickTaps,"quickClicks":quickClicks,"moveHits":moveHits.count,"moveCues":Self.moveCues,"moveExtra":moveExtra,"swung":swung.count,
-         "minimumAlignment":ClosedCaseTapDetector.minimumAlignment,"clickGesture":"frontDoubleTap"]
+         "frontTapFirmness":PointerExtras.frontTapFirmness,"clickGesture":"frontSingleTap"]
     }
 }
 
@@ -108,7 +109,7 @@ func runTapTestChecks()throws{
     let cue=102.0,quick=125.0,move=135.0,pointing=147.5
     try expect(run.phase(at:100.5) == .getReady(left:1.5),"The test starts with a moment to get ready.")
     try expect(run.phase(at:cue) == .tap(cue:0) && run.phase(at:cue+19.99) == .tap(cue:9),"Ten cues run two seconds apart.")
-    try expect(run.phase(at:cue+20) == .getQuick(left:3) && run.phase(at:quick) == .quick(left:7),"Three seconds' warning comes before seven seconds of quick pairs.")
+    try expect(run.phase(at:cue+20) == .getQuick(left:3) && run.phase(at:quick) == .quick(left:7),"Three seconds' warning comes before seven seconds of quick taps.")
     try expect(run.phase(at:quick+7) == .getMove(left:3) && run.phase(at:move) == .move(cue:0) && run.phase(at:pointing-0.01) == .move(cue:4),"Five swing cues run 2.5 seconds apart.")
     try expect(run.phase(at:pointing) == .point(left:30) && run.phase(at:177.5) == .done,"Thirty seconds of pointing end the test.")
     try expect(run.phase(at:quick).label == "quick" && run.phase(at:pointing+1).label == "pointing" && run.phase(at:100).label==nil,"The log names each step but not the first countdown.")
@@ -165,7 +166,7 @@ final class TapTestWindow:NSObject,NSWindowDelegate {
     private(set) var stopped:String?
     private let liveSession:()->ClosedCaseSession?
     private weak var session:ClosedCaseSession?
-    private let chip=StatusChip(),title=rkLabel("双敲点击测试",22,.bold),instruction=rkWrap("",13)
+    private let chip=StatusChip(),title=rkLabel("单敲点击测试",22,.bold),instruction=rkWrap("",13)
     private let prompt=rkLabel("",40,.bold,.white),progress=rkLabel("",13,.regular,NSColor.white.withAlphaComponent(0.7)),dots=TapTestDots()
     private let primary=RemoteButton("开始测试")
     private var timer:Timer?,announced:String?
@@ -177,7 +178,7 @@ final class TapTestWindow:NSObject,NSWindowDelegate {
         super.init()
         // Measured at no width, a long instruction would stretch the window.
         instruction.preferredMaxLayoutWidth=432
-        window.title="AirPalm · 双敲点击测试";window.delegate=self;window.isReleasedWhenClosed=false
+        window.title="AirPalm · 单敲点击测试";window.delegate=self;window.isReleasedWhenClosed=false
         let stage=RemoteSurface(HomePalette.stage,radius:12);stage.translatesAutoresizingMaskIntoConstraints=false
         let inner=rkVStack([prompt,progress,dots],spacing:10,align:.centerX);inner.translatesAutoresizingMaskIntoConstraints=false
         stage.addSubview(inner)
@@ -252,32 +253,32 @@ final class TapTestWindow:NSObject,NSWindowDelegate {
         switch phase {
         case .getReady(let left):
             chip.set("做好准备",dot:false);rkSetText(title,"做好准备");rkSetText(instruction,"用平时的握姿拿住充电盒。")
-            prompt.stringValue=String(Int(left.rounded(.up)));progress.stringValue="每次提示轻敲两下"
+            prompt.stringValue=String(Int(left.rounded(.up)));progress.stringValue="每次提示轻敲一下"
             primary.title="取消"
         case .tap(let cue):
-            chip.set("正在测试",live:true);rkSetText(title,"每次提示轻敲两下");rkSetText(instruction,"数字变化时在盒正面同一位置连续轻敲两下。")
-            prompt.stringValue="双敲";progress.stringValue="第 \(cue+1)/\(TapTestRun.cues) 组";dots.current=cue
+            chip.set("正在测试",live:true);rkSetText(title,"每次提示轻敲一下");rkSetText(instruction,"数字变化时，在盒正面轻敲一下。")
+            prompt.stringValue="敲一下";progress.stringValue="第 \(cue+1)/\(TapTestRun.cues) 次";dots.current=cue
             primary.title="取消"
         case .getQuick(let left):
-            chip.set("做好准备",dot:false);rkSetText(title,"接下来快速双敲");rkSetText(instruction,"在盒正面轻敲两下算一组，连做 \(TapTestRun.quickTaps) 组。")
-            prompt.stringValue="\(Int(left.rounded(.up))) 秒后开始";progress.stringValue="快速双敲 \(TapTestRun.quickTaps) 组";dots.isHidden=true
+            chip.set("做好准备",dot:false);rkSetText(title,"接下来快速敲击");rkSetText(instruction,"用均匀的节奏轻敲盒正面 \(TapTestRun.quickTaps) 次。")
+            prompt.stringValue="\(Int(left.rounded(.up))) 秒后开始";progress.stringValue="快速敲击 \(TapTestRun.quickTaps) 次";dots.isHidden=true
             primary.title="取消"
         case .quick:
-            chip.set("正在测试",live:true);rkSetText(title,"快速双敲");rkSetText(instruction,"在盒正面轻敲两下算一组，连做 \(TapTestRun.quickTaps) 组。")
-            prompt.stringValue="快速双敲";progress.stringValue="识别 \(run?.quickHits ?? 0)/\(TapTestRun.quickTaps) 组"
+            chip.set("正在测试",live:true);rkSetText(title,"快速敲击");rkSetText(instruction,"用均匀的节奏轻敲盒正面 \(TapTestRun.quickTaps) 次。")
+            prompt.stringValue="快速敲击";progress.stringValue="识别 \(run?.quickHits ?? 0)/\(TapTestRun.quickTaps) 次"
             dots.count=TapTestRun.quickTaps;dots.hits=Set(0..<(run?.quickHits ?? 0))
             primary.title="取消"
         case .getMove(let left):
-            chip.set("做好准备",dot:false);rkSetText(title,"接下来双敲后转动");rkSetText(instruction,"每次提示时双敲盒正面，再立即转动充电盒，让光标划过屏幕。")
-            prompt.stringValue="\(Int(left.rounded(.up))) 秒后开始";progress.stringValue="双敲并转动 \(TapTestRun.moveCues) 组";dots.isHidden=true
+            chip.set("做好准备",dot:false);rkSetText(title,"接下来敲一下再转动");rkSetText(instruction,"每次提示时轻敲盒正面一下，再立即转动充电盒，让光标划过屏幕。")
+            prompt.stringValue="\(Int(left.rounded(.up))) 秒后开始";progress.stringValue="敲一下再转动 \(TapTestRun.moveCues) 次";dots.isHidden=true
             primary.title="取消"
         case .move(let cue):
-            chip.set("正在测试",live:true);rkSetText(title,"双敲后立即转动");rkSetText(instruction,"每次提示时双敲盒正面，再立即转动充电盒，让光标划过屏幕。")
-            prompt.stringValue="双敲并转动";progress.stringValue="第 \(cue+1)/\(TapTestRun.moveCues) 组"
+            chip.set("正在测试",live:true);rkSetText(title,"敲一下再转动");rkSetText(instruction,"每次提示时轻敲盒正面一下，再立即转动充电盒，让光标划过屏幕。")
+            prompt.stringValue="敲一下再转动";progress.stringValue="第 \(cue+1)/\(TapTestRun.moveCues) 次"
             dots.count=TapTestRun.moveCues;dots.hits=run?.moveHits ?? [];dots.current=cue
             primary.title="取消"
         case .point(let left):
-            chip.set("正在测试误触",live:true);rkSetText(title,"移动光标和单敲");rkSetText(instruction,"像平时一样移动光标。可以偶尔轻敲一下，每次至少隔一秒。")
+            chip.set("正在测试误触",live:true);rkSetText(title,"只移动光标");rkSetText(instruction,"像平时一样移动光标。这一段请保持不敲盒子。")
             prompt.stringValue="测试误触";progress.stringValue="剩余 \(Int(left.rounded(.up))) 秒";dots.isHidden=true
             primary.title="取消"
         default:
@@ -286,15 +287,15 @@ final class TapTestWindow:NSObject,NSWindowDelegate {
             primary.isEnabled=pointing
             if let run,stopped==nil{
                 dots.finished=true
-                chip.set("完成",dot:false);rkSetText(title,"识别 \(run.hits.count)/\(TapTestRun.cues) 组双敲")
+                chip.set("完成",dot:false);rkSetText(title,"识别 \(run.hits.count)/\(TapTestRun.cues) 次单敲")
                 var text=run.summary
-                if totals.cues>TapTestRun.cues{text+=" 累计双敲 \(totals.hits)/\(totals.cues)，快速双敲 \(totals.quick)/\(totals.quickAsked)，双敲后转动 \(totals.move)/\(totals.moveCues)，多报 \(totals.extra+totals.moveExtra) 次，\(Int(totals.seconds)) 秒内误触 \(totals.falseClicks) 次。"}
+                if totals.cues>TapTestRun.cues{text+=" 累计单敲 \(totals.hits)/\(totals.cues)，快速敲击 \(totals.quick)/\(totals.quickAsked)，敲后转动 \(totals.move)/\(totals.moveCues)，多报 \(totals.extra+totals.moveExtra) 次，\(Int(totals.seconds)) 秒内误触 \(totals.falseClicks) 次。"}
                 rkSetText(instruction,text)
-                prompt.stringValue="\(run.hits.count)/\(TapTestRun.cues)";progress.stringValue="快速双敲 \(run.quickHits)/\(TapTestRun.quickTaps) · 双敲后转动 \(run.moveHits.count)/\(TapTestRun.moveCues) · 误触 \(run.falseClicks) 次"
+                prompt.stringValue="\(run.hits.count)/\(TapTestRun.cues)";progress.stringValue="快速敲击 \(run.quickHits)/\(TapTestRun.quickTaps) · 敲后转动 \(run.moveHits.count)/\(TapTestRun.moveCues) · 误触 \(run.falseClicks) 次"
             }else{
-                chip.set(pointing ? "就绪":"光标控制未启动",dot:pointing);rkSetText(title,"双敲点击测试")
-                rkSetText(instruction,stopped ?? (pointing ? "约需 78 秒，包括按提示双敲、快速双敲、双敲后转动和防误触测试。测试期间，识别结果只记分。":"先用盖好的充电盒开始控制光标，再运行测试。"))
-                prompt.stringValue="共双敲 \(TapTestRun.cues+TapTestRun.quickTaps+TapTestRun.moveCues) 组";progress.stringValue="随后测试误触 \(Int(TapTestRun.pointingFor)) 秒"
+                chip.set(pointing ? "就绪":"光标控制未启动",dot:pointing);rkSetText(title,"单敲点击测试")
+                rkSetText(instruction,stopped ?? (pointing ? "约需 78 秒，包括单敲、快速敲击、敲一下再转动和防误触。测试中识别的敲击只记分。":"先用盖好的充电盒开始控制光标，再运行测试。"))
+                prompt.stringValue="共敲 \(TapTestRun.cues+TapTestRun.quickTaps+TapTestRun.moveCues) 次";progress.stringValue="最后 \(Int(TapTestRun.pointingFor)) 秒只移动光标"
             }
             return
         }

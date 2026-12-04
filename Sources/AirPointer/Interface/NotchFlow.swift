@@ -60,7 +60,7 @@ struct NotchContent:Equatable {
         }
     }
     static let lost=NotchContent(step:.opening,title:"AirPods 已断开",detail:"打开盒盖重新连接，再合盖恢复光标控制。",progress:0)
-    static let pointing=NotchContent(step:.point,title:"正在控制光标",detail:"轻敲盒正面两下，左键单击一次。",progress:3,live:true)
+    static let pointing=NotchContent(step:.point,title:"正在控制光标",detail:"轻敲盒正面一下即可左键单击。",progress:3,live:true)
     static var paused:NotchContent{NotchContent(step:.point,title:"已暂停",detail:"按 \(PointerShortcut.current.label) 恢复光标控制。",progress:nil)}
     // Restoring the AirPods link after a cancel can take up to 30 s, and nothing can start until it's done.
     static let finishing=NotchContent(step:.closed,title:"正在断开…",detail:"请稍等，断开后即可重新连接。",progress:nil)

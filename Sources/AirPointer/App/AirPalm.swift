@@ -95,7 +95,7 @@ final class App: NSObject, NSApplicationDelegate {
         appMenu.addItem(withTitle:"关于 AirPalm",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
         appMenu.addItem(.separator())
         appMenu.addItem(item("设置…",#selector(openHomeSettings),","))
-        appMenu.addItem(item("训练双敲…",#selector(teachTap)))
+        appMenu.addItem(item("训练单敲…",#selector(teachTap)))
         appMenu.addItem(item("重新运行设置向导…",#selector(runSetupAgain)))
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle:"隐藏 AirPalm",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
@@ -113,7 +113,7 @@ final class App: NSObject, NSApplicationDelegate {
         developerItem.submenu=developer;file.addItem(developerItem)
         let macAudio=item("在 Mac 上播放音频",#selector(toggleMacAudioProtection));macAudio.state = .on
         developer.addItem(macAudio);macAudioProtectionItem=macAudio
-        developer.addItem(item("双敲点击测试…",#selector(showTapTest)))
+        developer.addItem(item("单敲点击测试…",#selector(showTapTest)))
         let edit=addMenu("编辑")
         edit.addItem(withTitle:"撤销",action:Selector(("undo:")),keyEquivalent:"z")
         let redo=edit.addItem(withTitle:"重做",action:Selector(("redo:")),keyEquivalent:"z");redo.keyEquivalentModifierMask=[.command,.shift]
